@@ -1,0 +1,233 @@
+@if (page === 'matchs') {
+  <section class="hero" aria-labelledby="titre">
+    <div class="hero-content">
+      <span class="hero-label">PRONOSTICS DE FOOTBALL</span>
+      <h1 id="titre">La Coupe du Monde<br><em>se joue aussi ici.</em></h1>
+      <p>Prédisez les scores, défiez vos amis et grimpez au classement.</p>
+      <button class="button lime" type="button" (click)="calendrier.scrollIntoView({ behavior: 'smooth' })">Voir les matchs <span aria-hidden="true">↓</span></button>
+    </div>
+  </section>
+} @else {
+  <header class="page-heading"><h1>{{ titres[page] }}</h1></header>
+}
+
+<div #calendrier class="page-content">
+  @if (page === 'matchs') {
+    <div class="section-heading">
+      <div><h2>Calendrier des matchs</h2><p>Les rencontres et leurs résultats.</p></div>
+      <div class="filters" role="group" aria-label="Filtrer les matchs">
+        @for (option of filtres; track option.value) {
+          <button type="button" [class.selected]="filtre() === option.value" [attr.aria-pressed]="filtre() === option.value" (click)="filtre.set(option.value)">{{ option.label }}</button>
+        }
+      </div>
+    </div>
+  }
+
+  @if (confirmation()) { <p class="notice success" role="status">{{ confirmation() }}</p> }
+  @if (erreurAction()) { <p class="notice error" role="alert">{{ erreurAction() }}</p> }
+
+  @if (chargement()) {
+    <div class="empty" role="status">Chargement…</div>
+  } @else if (erreur()) {
+    <div class="empty">
+      <p role="alert">{{ erreur() }}</p>
+      <button class="button outline" type="button" (click)="charger()">Réessayer</button>
+    </div>
+  } @else {
+    @switch (page) {
+      @case ('matchs') {
+        <div class="match-layout">
+          <div class="match-list">
+            @for (match of matchsFiltres(); track match.id) {
+              <article class="card match-card">
+                <header class="match-header">
+                  <time [attr.datetime]="match.dateCoupDenvoi">{{ match.dateCoupDenvoi | date:'EEE d MMM y · HH:mm' }}</time>
+                  <span class="status" [class.open]="peutPronostiquer(match)">{{ match.statut === 'TERMINE' ? 'Terminé' : peutPronostiquer(match) ? 'À venir' : 'Pronostics clos' }}</span>
+                </header>
+                <div class="duel">
+                  <div class="team"><span class="team-mark" aria-hidden="true">{{ match.equipeA.slice(0, 3).toUpperCase() }}</span><strong>{{ match.equipeA }}</strong></div>
+                  <span class="versus">{{ match.statut === 'TERMINE' ? match.scoreFinalA + ' – ' + match.scoreFinalB : 'VS' }}</span>
+                  <div class="team away"><span class="team-mark" aria-hidden="true">{{ match.equipeB.slice(0, 3).toUpperCase() }}</span><strong>{{ match.equipeB }}</strong></div>
+                </div>
+                @if (peutPronostiquer(match)) {
+                  @if (edition() === match.id) {
+                    <form #prono="ngForm" class="score-form" (ngSubmit)="pronostiquer(prono, match)">
+                      <label>{{ match.equipeA }} <input type="number" name="gauche" ngModel required min="0" max="2147483647" step="1"></label>
+                      <label>{{ match.equipeB }} <input type="number" name="droite" ngModel required min="0" max="2147483647" step="1"></label>
+                      <div class="actions">
+                        <button class="button primary" type="submit" [disabled]="prono.invalid || envoi()">Valider</button>
+                        <button class="button outline" type="button" [disabled]="envoi()" (click)="modifierEdition(null)">Annuler</button>
+                      </div>
+                    </form>
+                  } @else if (api.joueur()) {
+                    <button class="button outline full" type="button" [disabled]="envoi()" (click)="modifierEdition(match.id)">Pronostiquer <span aria-hidden="true">→</span></button>
+                  } @else {
+                    <a class="button outline full" routerLink="/joueur">Ouvrir une session pour pronostiquer <span aria-hidden="true">→</span></a>
+                  }
+                }
+              </article>
+            } @empty {
+              <div class="empty">
+                <span class="empty-icon" aria-hidden="true">⚽︎</span>
+                <h3>Aucun match {{ filtre() === 'A_VENIR' ? 'à venir' : filtre() === 'TERMINE' ? 'terminé' : 'au calendrier' }}</h3>
+                <p>{{ filtre() === 'TOUS' ? 'Les rencontres apparaîtront ici dès leur ajout.' : 'Sélectionnez un autre filtre pour consulter le calendrier.' }}</p>
+              </div>
+            }
+          </div>
+          <aside class="card rules" aria-labelledby="bareme">
+            <h3 id="bareme">Barème des points</h3>
+            <dl>
+              <div><dt>Score exact</dt><dd>150 pts</dd></div>
+              <div><dt>Bonne issue</dt><dd>100 pts</dd></div>
+              <div><dt>Mauvaise issue</dt><dd>0 pt</dd></div>
+            </dl>
+            <p>Les pronostics ferment au coup d’envoi.</p>
+          </aside>
+        </div>
+      }
+      @case ('pronostics') {
+        @if (api.joueur()) {
+          <div class="stats">
+            <div class="card stat"><span>Pronostics enregistrés</span><strong>{{ pronostics().length }}</strong></div>
+            <div class="card stat"><span>Points remportés</span><strong>{{ totalPoints() | number }}</strong></div>
+          </div>
+          <div class="entries">
+            @for (prono of pronostics(); track prono.id) {
+              <article class="card entry">
+                <div><h2>{{ prono.match.equipeA }} – {{ prono.match.equipeB }}</h2><p>{{ prono.match.dateCoupDenvoi | date:'d MMM y · HH:mm' }}</p></div>
+                <div><span>Votre pronostic</span><strong>{{ prono.scorePreditA }} – {{ prono.scorePreditB }}</strong></div>
+                <div><span>Score final</span><strong>{{ prono.match.statut === 'TERMINE' ? prono.match.scoreFinalA + ' – ' + prono.match.scoreFinalB : '—' }}</strong></div>
+                <span class="status" [class.open]="prono.pointsGagnes !== null">{{ prono.pointsGagnes === null ? 'En attente' : prono.pointsGagnes + ' pts' }}</span>
+              </article>
+            } @empty {
+              <div class="empty"><h2>Aucun pronostic</h2><p>Choisissez une rencontre pour prédire son score.</p><a class="button primary" routerLink="/">Voir les matchs</a></div>
+            }
+          </div>
+        } @else {
+          <div class="empty"><p>Ouvrez une session pour consulter vos pronostics.</p><a class="button primary" routerLink="/joueur">Espace joueur</a></div>
+        }
+      }
+      @case ('ligues') {
+        @if (api.joueur()) {
+          <div class="form-grid">
+            <form class="card form-panel" #creation="ngForm" (ngSubmit)="creerLigue(creation)">
+              <h2>Créer une ligue</h2>
+              <label>Nom de la ligue<input name="nom" ngModel required maxlength="100" placeholder="Ex. Les amis du foot"></label>
+              <button type="submit" class="button primary" [disabled]="creation.invalid || envoi()">Créer la ligue</button>
+            </form>
+            <form class="card form-panel" #adhesion="ngForm" (ngSubmit)="rejoindreLigue(adhesion)">
+              <h2>Rejoindre une ligue</h2>
+              <label>Code d’invitation<input name="code" ngModel required pattern="[a-zA-Z0-9]{6}" maxlength="6" autocapitalize="characters" placeholder="Ex. 7C2F01"></label>
+              <button type="submit" class="button outline" [disabled]="adhesion.invalid || envoi()">Rejoindre la ligue</button>
+            </form>
+          </div>
+          <div class="entries">
+            @for (ligue of ligues(); track ligue.id) {
+              <article class="card entry league-entry">
+                <div><h2>{{ ligue.nom }}</h2><p>{{ ligue.membres.length }} {{ ligue.membres.length === 1 ? 'membre' : 'membres' }}</p></div>
+                <div><span>Code d’invitation</span><strong><code>{{ ligue.codeSecret }}</code></strong></div>
+                <a class="button outline" routerLink="/classement" [queryParams]="{ ligue: ligue.id }">Voir le classement</a>
+              </article>
+            } @empty {
+              <div class="empty"><h2>Aucune ligue</h2><p>Créez votre ligue ou ajoutez le code d’un ami.</p></div>
+            }
+          </div>
+        } @else {
+          <div class="empty"><p>Ouvrez une session pour créer, rejoindre et consulter vos ligues.</p><a class="button primary" routerLink="/joueur">Espace joueur</a></div>
+        }
+      }
+      @case ('classement') {
+        <section class="card ranking">
+          <header class="section-heading">
+            <h2>{{ ligueActive() === undefined ? 'Classement général' : 'Classement de la ligue' }}</h2>
+            @if (ligues().length) {
+              <label>Afficher
+                <select [ngModel]="ligueActive()?.toString() ?? ''" [disabled]="classementEnCours()" (ngModelChange)="choisirClassement($event)">
+                  <option [ngValue]="''">Tous les joueurs</option>
+                  @for (ligue of ligues(); track ligue.id) {
+                    <option [ngValue]="ligue.id.toString()">{{ ligue.nom }}</option>
+                  }
+                </select>
+              </label>
+            }
+          </header>
+          @if (classementEnCours()) {
+            <p role="status">Chargement du classement…</p>
+          } @else if (erreurClassement()) {
+            <p class="notice error" role="alert">{{ erreurClassement() }}</p>
+            <button type="button" class="button outline" (click)="choisirClassement(ligueActive()?.toString() ?? '')">Réessayer</button>
+          } @else if (!classement().length) {
+            <p class="muted">Aucun joueur dans ce classement.</p>
+          } @else {
+            <table>
+              <thead><tr><th scope="col">Rang</th><th scope="col">Joueur</th><th scope="col">Points</th></tr></thead>
+              <tbody>
+                @for (joueur of classement(); track joueur.id; let rang = $index) {
+                  <tr [class.mine]="joueur.id === api.joueur()?.id">
+                    <td><span class="rank" [class.first]="rang === 0">{{ rang + 1 }}</span></td>
+                    <th scope="row">{{ joueur.pseudo }} @if (joueur.id === api.joueur()?.id) { <span class="muted">(vous)</span> }</th>
+                    <td>{{ joueur.points | number }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        </section>
+      }
+      @case ('joueur') {
+        @if (api.joueur(); as joueur) {
+          <div class="card form-panel profile">
+            <h2>{{ joueur.pseudo }}</h2>
+            <p>Votre identifiant joueur est le <strong>{{ joueur.id }}</strong>. Gardez-le pour reprendre cette session sur un autre navigateur.</p>
+            <a class="button primary" routerLink="/">Voir les matchs</a>
+            <button class="button outline" type="button" (click)="quitterSession()">Fermer la session</button>
+          </div>
+        } @else {
+          <p class="notice">Mode de démonstration local. La session repose sur l’identifiant joueur.</p>
+          <div class="form-grid">
+            <form class="card form-panel" #inscriptionForm="ngForm" (ngSubmit)="inscription(inscriptionForm)">
+              <h2>Créer un compte</h2>
+              <label>Pseudo<input name="pseudo" ngModel required maxlength="80" autocomplete="username"></label>
+              <label>Mot de passe de démonstration<input type="password" name="password" ngModel required maxlength="100" autocomplete="new-password"></label>
+              <button type="submit" class="button primary" [disabled]="inscriptionForm.invalid || envoi()">S’inscrire</button>
+            </form>
+            <form class="card form-panel" #sessionForm="ngForm" (ngSubmit)="retrouver(sessionForm)">
+              <h2>Reprendre une session</h2>
+              <label>Identifiant joueur<input type="number" name="identifiant" ngModel required min="1" step="1"></label>
+              <button type="submit" class="button outline" [disabled]="sessionForm.invalid || envoi()">Ouvrir la session</button>
+            </form>
+          </div>
+        }
+      }
+      @case ('gestion') {
+        <div class="form-grid">
+          <form class="card form-panel" #matchForm="ngForm" (ngSubmit)="creerMatch(matchForm)">
+            <h2>Ajouter un match</h2>
+            <label>Équipe A<input name="equipeA" ngModel required maxlength="100"></label>
+            <label>Équipe B<input name="equipeB" ngModel required maxlength="100"></label>
+            <label>Coup d’envoi<input type="datetime-local" name="date" ngModel required></label>
+            <button type="submit" class="button primary" [disabled]="matchForm.invalid || envoi()">Créer le match</button>
+          </form>
+          <form class="card form-panel" #scoreForm="ngForm" (ngSubmit)="saisirScore(scoreForm)">
+            <h2>Valider un score final</h2>
+            <label>Match
+              <select name="matchId" ngModel required>
+                <option value="">Choisir un match</option>
+                @for (match of matchs(); track match.id) {
+                  @if (match.statut !== 'TERMINE') {
+                    <option [value]="match.id">{{ match.equipeA }} – {{ match.equipeB }}</option>
+                  }
+                }
+              </select>
+            </label>
+            <div class="form-grid compact">
+              <label>Score équipe A<input type="number" name="gauche" ngModel required min="0" max="2147483647" step="1"></label>
+              <label>Score équipe B<input type="number" name="droite" ngModel required min="0" max="2147483647" step="1"></label>
+            </div>
+            <button type="submit" class="button primary" [disabled]="scoreForm.invalid || envoi()">Valider le score</button>
+          </form>
+        </div>
+      }
+    }
+  }
+</div>
